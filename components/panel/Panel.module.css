@@ -464,12 +464,32 @@
   flex: 1;
   border-top: 1px solid var(--p-border);
 }
+/* „Buchungslink senden“: gleiche Farbe wie „Termin für Kunden buchen“ */
 .linkSendBtn {
   width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: #1f7a3d;
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.linkSendBtn:disabled {
+  background: var(--p-off);
+  cursor: not-allowed;
+}
+/* Nebenaktion (z. B. „Abbrechen“) */
+.ghostBtn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 40px;
   padding: 0 12px;
   border: 1px solid var(--p-border);
@@ -479,7 +499,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-.linkSendBtn:disabled {
+.ghostBtn:disabled {
   color: var(--p-off);
   cursor: not-allowed;
 }
