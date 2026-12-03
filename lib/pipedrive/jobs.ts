@@ -9,6 +9,8 @@
  *   invitation_note   Notiz "Link gesendet" (wenn die Mail nicht über Pipedrive ging)
  *   link_contact      öffentlicher Link: Kontakt/Deal zuordnen bzw. anlegen
  *   deal_lost         Absage im Panel mit „Deal verloren“: Deal-Status lost
+ *   deal_link         persönlichen Buchungslink ins Deal-Feld „Buchungslink“ schreiben
+ *                     (Feld bei Bedarf anlegen, Scope deal-fields:full)
  *   attendee_contacts weitere Personen der Buchung: je Person Kontakt (per E-Mail
  *                     gesucht, sonst/ohne E-Mail neu), neuer Deal, eigene Aktivität
  *
@@ -16,6 +18,7 @@
  */
 import type pg from "pg";
 import { withActorOn } from "@/lib/db/actor";
+import { decryptSecret } from "@/lib/crypto/secretbox";
 import { escapeHtml } from "@/lib/mail/templates";
 import { formatSlot } from "@/lib/datetime";
 import { at } from "@/lib/texts/admin";
@@ -32,7 +35,7 @@ export type PdJobDeps = {
   access: (tenantId: string, userId: string | null) => Promise<PipedriveApiAccess | null>;
 };
 
-type JobRow = { id: string; tenant_id: string; type: "booking_activity" | "cancel_activity" | "invitation_note" | "link_contact" | "deal_lost" | "attendee_contacts"; payload: Record<string, unknown>; attempts: number };
+type JobRow = { id: string; tenant_id: string; type: "booking_activity" | "cancel_activity" | "invitation_note" | "link_contact" | "deal_lost" | "attendee_contacts" | "deal_link"; payload: Record<string, unknown>; attempts: number };
 export type PdJobResult = { done: number; requeued: number; failed: number };
 
 const asService = <T>(pool: pg.Pool, fn: (c: pg.PoolClient) => Promise<T>) => withActorOn(pool, { role: "service_role" }, fn);
@@ -191,6 +194,11 @@ async function runJob(pool: pg.Pool, deps: PdJobDeps, job: JobRow): Promise<void
     return;
   }
 
+  if (job.type === "deal_link") {
+    await dealLink(pool, deps, job);
+    return;
+  }
+
   const b = await loadBooking(pool, job.tenant_id, String(job.payload.booking_id ?? ""));
   // Einträge am Deal bzw. – ohne Deal – am Kontakt
   if (!b?.deal_id && !b?.person_id) return;
@@ -265,6 +273,48 @@ async function runJob(pool: pg.Pool, deps: PdJobDeps, job: JobRow): Promise<void
     personId: b.person_id ? Number(b.person_id) : null,
     html: `<p>${escapeHtml(at("pd.note.cancelled", { event: b.event_title, date: `${f.date}, ${f.time}`, seats: b.seats }))}</p>`,
   });
+}
+
+/**
+ * Persönlichen Buchungslink in das Deal-Feld „Buchungslink“ schreiben. Das Feld
+ * wird einmal gesucht bzw. angelegt (tenants.pd_link_field_key); wurde es in
+ * Pipedrive gelöscht, wird es neu angelegt.
+ */
+async function dealLink(pool: pg.Pool, deps: PdJobDeps, job: JobRow): Promise<void> {
+  const r = await asService(pool, async (c) => {
+    const { rows } = await c.query<{ deal_id: string | null; link_enc: string | null; created_by: string | null; enabled: boolean; field_key: string | null }>(
+      `select i.pipedrive_deal_id::text as deal_id, i.link_enc, i.created_by, t.pd_link_field_enabled as enabled, t.pd_link_field_key as field_key
+         from public.invitations i join public.tenants t on t.id = i.tenant_id
+        where i.id = $1 and i.tenant_id = $2`,
+      [job.payload.invitation_id, job.tenant_id],
+    );
+    return rows[0] ?? null;
+  });
+  if (!r?.enabled || !r.deal_id || !r.link_enc) return;
+  const link = decryptSecret(r.link_enc);
+  const access = await accessFor(deps, job.tenant_id, r.created_by);
+  const name = at("pd.linkField.name");
+  const ensureField = async (): Promise<string> => {
+    let code: string | null;
+    try {
+      code = (await deps.crm.findDealField(access, name)) ?? (await deps.crm.createDealField(access, name));
+    } catch (err) {
+      if (err instanceof PipedriveError && err.status === 403) throw new PipedriveError("api", at("pd.linkField.scope"), 403);
+      throw err;
+    }
+    await asService(pool, (c) => c.query("update public.tenants set pd_link_field_key = $2 where id = $1", [job.tenant_id, code]));
+    return code;
+  };
+  let code = r.field_key ?? (await ensureField());
+  try {
+    await deps.crm.setDealField(access, Number(r.deal_id), code, link);
+  } catch (err) {
+    // Feld in Pipedrive gelöscht/umbenannt -> neu suchen bzw. anlegen, einmal wiederholen
+    if (!(err instanceof PipedriveError && err.status === 400)) throw err;
+    await asService(pool, (c) => c.query("update public.tenants set pd_link_field_key = null where id = $1", [job.tenant_id]));
+    code = await ensureField();
+    await deps.crm.setDealField(access, Number(r.deal_id), code, link);
+  }
 }
 
 /** Termin-Aktivität (Kunde bzw. weitere Person) */
@@ -442,10 +492,21 @@ async function linkContact(pool: pg.Pool, deps: PdJobDeps, job: JobRow): Promise
 }
 
 async function queueActivity(pool: pg.Pool, job: JobRow) {
-  await asService(pool, (c) =>
-    c.query("insert into public.pipedrive_jobs (tenant_id, type, payload) values ($1, 'booking_activity', $2)", [
+  await asService(pool, async (c) => {
+    await c.query("insert into public.pipedrive_jobs (tenant_id, type, payload) values ($1, 'booking_activity', $2)", [
       job.tenant_id,
       { booking_id: job.payload.booking_id },
-    ]),
-  );
+    ]);
+    // persönlicher Link ins Deal-Feld (falls eingeschaltet und jetzt ein Deal zugeordnet ist)
+    await c.query(
+      `insert into public.pipedrive_jobs (tenant_id, type, payload)
+       select b.tenant_id, 'deal_link', jsonb_build_object('invitation_id', b.invitation_id::text)
+         from public.bookings b
+         join public.invitations i on i.id = b.invitation_id
+         join public.tenants t on t.id = b.tenant_id
+        where b.id = $2::uuid and b.tenant_id = $1 and t.pd_link_field_enabled
+          and i.pipedrive_deal_id is not null and i.link_enc is not null`,
+      [job.tenant_id, String(job.payload.booking_id ?? "")],
+    );
+  });
 }

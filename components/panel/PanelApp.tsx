@@ -71,6 +71,8 @@ export function PanelApp(props: {
   const [lostReason, setLostReason] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [linkFieldBusy, setLinkFieldBusy] = useState(false);
+  const [linkFieldError, setLinkFieldError] = useState<string | null>(null);
 
   const event = ctx.events.find((e) => e.id === eventId) ?? ctx.events[0];
   const slots = useMemo(() => event?.slots ?? [], [event]);
@@ -246,6 +248,17 @@ export function PanelApp(props: {
     setCancelOpen(false);
     setLostReason("");
     done(mode === "lost" ? t("panel.cancel.okLost") : t("panel.cancel.okReinvite"));
+  };
+
+  /** Buchungslink als Feld im Deal (firmenweit, owner/admin) */
+  const toggleLinkField = async (enabled: boolean) => {
+    setLinkFieldError(null);
+    setLinkFieldBusy(true);
+    const r = await api<{ enabled: boolean }>("/link-field", { method: "POST", body: JSON.stringify({ enabled }) });
+    setLinkFieldBusy(false);
+    if (!r.ok) return setLinkFieldError(r.message);
+    setCtx((c) => ({ ...c, linkField: { ...c.linkField, enabled } }));
+    if (enabled) void sdk.current?.execute("show_snackbar", { message: t("panel.linkField.on") }).catch(() => {});
   };
 
   const copy = async () => {
@@ -581,6 +594,28 @@ export function PanelApp(props: {
           <p className={styles.muted}>{t("panel.link.none")}</p>
         )}
         <div className={styles.hint}>{t("panel.link.hint")}</div>
+        {ctx.deal && (
+          <>
+            <label className={styles.checkRow} style={{ marginTop: 12 }}>
+              <input
+                type="checkbox"
+                checked={ctx.linkField.enabled}
+                disabled={!ctx.linkField.canChange || linkFieldBusy}
+                onChange={(e) => void toggleLinkField(e.target.checked)}
+                aria-describedby="panel-linkfield-hint"
+              />
+              <span>{t("panel.linkField.label")}</span>
+            </label>
+            <div id="panel-linkfield-hint" className={styles.hint}>
+              {ctx.linkField.canChange ? t("panel.linkField.hint") : t("panel.linkField.onlyAdmins")}
+            </div>
+            {linkFieldError && (
+              <p role="alert" className={styles.alert}>
+                {linkFieldError}
+              </p>
+            )}
+          </>
+        )}
       </section>
 
       <a href={props.adminUrl} target="_blank" rel="noopener noreferrer" className={styles.adminLink}>

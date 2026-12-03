@@ -41,6 +41,7 @@ export async function savePipedriveSettingsAction(form: FormData) {
   const parsed = pipedriveSettingsSchema.safeParse({
     activityType: form.get("activityType"),
     panelPerson: form.get("panelPerson"),
+    linkField: form.get("linkField"),
     pipelineId,
     stageId,
   });

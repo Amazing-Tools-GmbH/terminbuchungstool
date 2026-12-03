@@ -145,6 +145,13 @@ export default async function PipedrivePage({ searchParams }: { searchParams: Se
           <p className={`${styles.hint} ${styles.full}`} style={{ margin: 0 }}>
             {at("pd.settings.panelPersonHint")}
           </p>
+          <label className={`${styles.check} ${styles.full}`}>
+            <input type="checkbox" name="linkField" defaultChecked={st.linkField} />
+            {at("pd.settings.linkField")}
+          </label>
+          <p className={`${styles.hint} ${styles.full}`} style={{ margin: 0 }}>
+            {at("pd.settings.linkFieldHint")}
+          </p>
           <div className={styles.full}>
             <button type="submit" className={styles.btn}>
               {at("pd.settings.save")}

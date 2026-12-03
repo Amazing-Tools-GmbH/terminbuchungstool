@@ -205,7 +205,11 @@ Mandantenfähiges Terminbuchungstool mit Pipedrive-Integration. Auftrag und Phas
   (`tenant_members.mail_signature`, Klartext) unter Einladungen.
 - Pipedrive-Scopes der App (Developer Hub): base, deals:full, activities:full, **contacts:full**
   (öffentlicher Event-Link legt Kontakte/Firmen an), mail:full, **users:read** (Nutzerverwaltung;
-  fehlt er ⇒ Hinweis `users.dir.missing_scope`).
+  fehlt er ⇒ Hinweis `users.dir.missing_scope`), **deal-fields:full** (Deal-Feld „Buchungslink“).
+- Buchungslink im Deal (firmenweit `tenants.pd_link_field_enabled`, Haken im Panel + Admin →
+  Pipedrive-Verbindung, nur owner/admin per RLS; `lib/pipedrive/deal-link.ts`): Auftrag `deal_link`
+  sucht/legt das Deal-Feld „Buchungslink“ einmal an (`tenants.pd_link_field_key`) und schreibt den
+  persönlichen Link bei jeder Panel-Einladung/-Buchung bzw. nach `link_contact` in den Deal.
   Neue Scopes gelten erst nach erneuter Autorisierung.
 - Postfach verbinden (E-Mail-Einstellungen `/admin/email`, ein Menüpunkt für alle Rollen; Abschnitte
   Versandweg/Smart BCC/Team nur owner/admin; `/admin/postfach` leitet um; genutzt beim Weg `employee`): Speichern über

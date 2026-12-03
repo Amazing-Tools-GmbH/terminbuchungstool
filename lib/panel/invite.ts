@@ -14,6 +14,7 @@ import type { PanelSession } from "@/lib/auth/session";
 import type { PublicTenant } from "@/lib/tenant/types";
 import type { PanelErrorCode } from "@/lib/texts/admin";
 import { dealContact } from "./context";
+import { queueDealLink } from "@/lib/pipedrive/deal-link";
 
 /** Gültigkeit eines Buchungslinks */
 export const INVITATION_VALID_DAYS = 60;
@@ -70,7 +71,7 @@ export async function createPanelBooking(
   const linkEnc = encryptSecret(bookingUrl({ slug: tenant.slug, customDomain: tenant.customDomain }, token));
   try {
     const r = await withActor(actor, async (db) => {
-      const { rows } = await db.query<{ r: { booking_id: string } }>(
+      const { rows } = await db.query<{ r: { booking_id: string; invitation_id: string } }>(
         "select public.book_for_deal($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb) as r",
         [
           tenant.id,
@@ -89,6 +90,7 @@ export async function createPanelBooking(
       );
       return rows[0]!.r;
     });
+    await queueDealLink(tenant.id, r.invitation_id).catch((err) => console.error("Auftrag Buchungslink im Deal", err));
     return { bookingId: r.booking_id, email: person.email };
   } catch (err) {
     throw toPanelError(err);
@@ -133,6 +135,7 @@ export async function createPanelInvitation(
       );
       return rows[0]!.id;
     });
+    await queueDealLink(tenant.id, id).catch((err) => console.error("Auftrag Buchungslink im Deal", err));
     return { invitationId: id, email: person.email };
   } catch (err) {
     throw toPanelError(err);
