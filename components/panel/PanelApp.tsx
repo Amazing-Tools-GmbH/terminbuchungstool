@@ -71,6 +71,8 @@ export function PanelApp(props: {
   const [lostReason, setLostReason] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [linkFieldBusy, setLinkFieldBusy] = useState(false);
+  const [linkFieldError, setLinkFieldError] = useState<string | null>(null);
 
   const event = ctx.events.find((e) => e.id === eventId) ?? ctx.events[0];
   const slots = useMemo(() => event?.slots ?? [], [event]);
@@ -174,7 +176,9 @@ export function PanelApp(props: {
     if (inv.mail?.status === "failed") return { kind: "error", text: t("panel.status.failed") };
     if (inv.mail && inv.mail.status !== "sent") return { kind: "pending", text: t("panel.status.queued") };
     if (inv.expired) return { kind: "warn", text: t("panel.status.expired") };
-    const date = new Intl.DateTimeFormat("de-AT", { timeZone: ctx.timezone, day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(inv.createdAt));
+    const date = new Intl.DateTimeFormat("de-AT", { timeZone: ctx.timezone, day: "2-digit", month: "2-digit", year: "numeric" }).format(
+      new Date(inv.createdAt),
+    );
     return { kind: "sent", text: t("panel.status.sent", { date }) };
   })();
   const mailFailure = inv?.mail?.status === "failed" ? t(`mailError.${inv.mail.code ?? "generic"}`) : null;
@@ -246,6 +250,17 @@ export function PanelApp(props: {
     done(mode === "lost" ? t("panel.cancel.okLost") : t("panel.cancel.okReinvite"));
   };
 
+  /** Buchungslink als Feld im Deal (firmenweit, owner/admin) */
+  const toggleLinkField = async (enabled: boolean) => {
+    setLinkFieldError(null);
+    setLinkFieldBusy(true);
+    const r = await api<{ enabled: boolean }>("/link-field", { method: "POST", body: JSON.stringify({ enabled }) });
+    setLinkFieldBusy(false);
+    if (!r.ok) return setLinkFieldError(r.message);
+    setCtx((c) => ({ ...c, linkField: { ...c.linkField, enabled } }));
+    if (enabled) void sdk.current?.execute("show_snackbar", { message: t("panel.linkField.on") }).catch(() => {});
+  };
+
   const copy = async () => {
     if (!inv?.link) return;
     try {
@@ -295,76 +310,6 @@ export function PanelApp(props: {
             {mailFailureText}
           </p>
         )}
-        {alreadyBooked && !cancelOpen && (
-          <button
-            type="button"
-            className={styles.cancelBtn}
-            onClick={() => {
-              setCancelOpen(true);
-              setCancelError(null);
-              setCancelMode("reinvite");
-              setCancelNotify(true);
-            }}
-          >
-            {t("panel.cancel.open")}
-          </button>
-        )}
-        {alreadyBooked && cancelOpen && (
-          <div className={styles.cancelBox}>
-            {ctx.deal ? (
-              <fieldset className={styles.guests}>
-                <legend className={styles.label}>{t("panel.cancel.legend")}</legend>
-                {(["reinvite", "lost"] as const).map((m) => (
-                  <label key={m} className={styles.checkRow}>
-                    <input type="radio" name="panel-cancel-mode" value={m} checked={cancelMode === m} onChange={() => setCancelMode(m)} />
-                    <span>
-                      <strong>{t(`panel.cancel.${m}`)}</strong>
-                      {m === "reinvite" && (
-                        <span className={styles.hint} style={{ display: "block" }}>
-                          {t("panel.cancel.reinviteHint")}
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            ) : (
-              <p className={styles.hint}>{t("panel.cancel.personHint")}</p>
-            )}
-            {ctx.deal && cancelMode === "lost" && (
-              <>
-                <label htmlFor="panel-lost-reason" className={styles.label} style={{ marginTop: 12 }}>
-                  {t("panel.cancel.lostReason")}
-                </label>
-                <input
-                  id="panel-lost-reason"
-                  className={styles.select}
-                  value={lostReason}
-                  maxLength={255}
-                  placeholder={t("panel.cancel.lostReasonPlaceholder")}
-                  onChange={(e) => setLostReason(e.target.value)}
-                />
-              </>
-            )}
-            <label className={styles.checkRow} style={{ marginTop: 10 }}>
-              <input type="checkbox" checked={cancelNotify} onChange={(e) => setCancelNotify(e.target.checked)} />
-              <span>{t("panel.cancel.notify")}</span>
-            </label>
-            <div className={styles.cancelActions}>
-              <button type="button" className={styles.cancelConfirm} onClick={() => void cancelBooking()} disabled={cancelBusy}>
-                {cancelBusy ? t("panel.cancel.submitting") : t("panel.cancel.submit")}
-              </button>
-              <button type="button" className={styles.linkSendBtn} onClick={() => setCancelOpen(false)} disabled={cancelBusy}>
-                {t("panel.cancel.back")}
-              </button>
-            </div>
-            {cancelError && (
-              <p role="alert" className={styles.alert}>
-                {cancelError}
-              </p>
-            )}
-          </div>
-        )}
       </section>
 
       {ctx.mailboxMissing && (
@@ -373,7 +318,88 @@ export function PanelApp(props: {
         </p>
       )}
 
-      {ctx.events.length === 0 ? (
+      {alreadyBooked ? (
+        <section className={styles.card}>
+          <p className={styles.hint} style={{ marginTop: 0 }}>
+            {t("panel.alreadyBookedHint")}
+          </p>
+          {!cancelOpen && (
+            <button
+              type="button"
+              className={styles.changeBtn}
+              onClick={() => {
+                setCancelOpen(true);
+                setCancelError(null);
+                setCancelMode("reinvite");
+                setCancelNotify(true);
+              }}
+            >
+              {t("panel.cancel.open")}
+            </button>
+          )}
+          {cancelOpen && (
+            <div className={styles.cancelBox}>
+              {ctx.deal ? (
+                <fieldset className={styles.guests}>
+                  <legend className={styles.label}>{t("panel.cancel.legend")}</legend>
+                  {(["reinvite", "lost"] as const).map((m) => (
+                    <label key={m} className={styles.checkRow}>
+                      <input type="radio" name="panel-cancel-mode" value={m} checked={cancelMode === m} onChange={() => setCancelMode(m)} />
+                      <span>
+                        <strong>{t(`panel.cancel.${m}`)}</strong>
+                        {m === "reinvite" && (
+                          <span className={styles.hint} style={{ display: "block" }}>
+                            {t("panel.cancel.reinviteHint")}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              ) : (
+                <p className={styles.hint}>{t("panel.cancel.personHint")}</p>
+              )}
+              {ctx.deal && cancelMode === "lost" && (
+                <>
+                  <label htmlFor="panel-lost-reason" className={styles.label} style={{ marginTop: 12 }}>
+                    {t("panel.cancel.lostReason")}
+                  </label>
+                  <input
+                    id="panel-lost-reason"
+                    className={styles.select}
+                    value={lostReason}
+                    maxLength={255}
+                    placeholder={t("panel.cancel.lostReasonPlaceholder")}
+                    onChange={(e) => setLostReason(e.target.value)}
+                  />
+                </>
+              )}
+              <label className={styles.checkRow} style={{ marginTop: 10 }}>
+                <input type="checkbox" checked={cancelNotify} onChange={(e) => setCancelNotify(e.target.checked)} />
+                <span>{t("panel.cancel.notify")}</span>
+              </label>
+              <div className={styles.cancelActions}>
+                <button type="button" className={styles.cancelConfirm} onClick={() => void cancelBooking()} disabled={cancelBusy}>
+                  {cancelBusy ? t("panel.cancel.submitting") : t("panel.cancel.submit")}
+                </button>
+                <button type="button" className={styles.linkSendBtn} onClick={() => setCancelOpen(false)} disabled={cancelBusy}>
+                  {t("panel.cancel.back")}
+                </button>
+              </div>
+              {cancelError && (
+                <p role="alert" className={styles.alert}>
+                  {cancelError}
+                </p>
+              )}
+            </div>
+          )}
+          {notice && (
+            <p role="status" className={styles.ok}>
+              {notice}
+            </p>
+          )}
+        </section>
+      ) : ctx.events.length === 0 ? (
         <p className={styles.card}>{t("panel.noEvents")}</p>
       ) : (
         <section className={styles.card}>
@@ -414,7 +440,9 @@ export function PanelApp(props: {
                     >
                       <span className={styles.wd}>{fmt({ weekday: "short" }).format(d).replace(".", "").toUpperCase()}</span>
                       <span className={styles.num}>{d.getUTCDate()}</span>
-                      <span className={styles.sub}>{full ? t("panel.day.fullShort") : fmt({ month: "short", ...(otherYear ? { year: "2-digit" } : {}) }).format(d)}</span>
+                      <span className={styles.sub}>
+                        {full ? t("panel.day.fullShort") : fmt({ month: "short", ...(otherYear ? { year: "2-digit" } : {}) }).format(d)}
+                      </span>
                     </button>
                   );
                 })}
@@ -520,7 +548,7 @@ export function PanelApp(props: {
             </button>
           </div>
           <div id="panel-book-hint" className={styles.hint}>
-            {alreadyBooked ? t("panel.alreadyBookedHint") : chosen ? t("panel.bookHint", { date: label(chosen), email: ctx.person?.email ?? "—" }) : t("panel.nothingSelected")}
+            {chosen ? t("panel.bookHint", { date: label(chosen), email: ctx.person?.email ?? "—" }) : t("panel.nothingSelected")}
           </div>
 
           <div className={styles.orRow} aria-hidden="true">
@@ -566,6 +594,28 @@ export function PanelApp(props: {
           <p className={styles.muted}>{t("panel.link.none")}</p>
         )}
         <div className={styles.hint}>{t("panel.link.hint")}</div>
+        {ctx.deal && (
+          <>
+            <label className={styles.checkRow} style={{ marginTop: 12 }}>
+              <input
+                type="checkbox"
+                checked={ctx.linkField.enabled}
+                disabled={!ctx.linkField.canChange || linkFieldBusy}
+                onChange={(e) => void toggleLinkField(e.target.checked)}
+                aria-describedby="panel-linkfield-hint"
+              />
+              <span>{t("panel.linkField.label")}</span>
+            </label>
+            <div id="panel-linkfield-hint" className={styles.hint}>
+              {ctx.linkField.canChange ? t("panel.linkField.hint") : t("panel.linkField.onlyAdmins")}
+            </div>
+            {linkFieldError && (
+              <p role="alert" className={styles.alert}>
+                {linkFieldError}
+              </p>
+            )}
+          </>
+        )}
       </section>
 
       <a href={props.adminUrl} target="_blank" rel="noopener noreferrer" className={styles.adminLink}>

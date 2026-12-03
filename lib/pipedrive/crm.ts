@@ -45,7 +45,8 @@ export interface PipedriveCrm {
   findOpenDeal(a: PipedriveApiAccess, personId: number): Promise<CrmDeal | null>;
   findOrganization(a: PipedriveApiAccess, name: string): Promise<number | null>;
   createOrganization(a: PipedriveApiAccess, name: string): Promise<number>;
-  createPerson(a: PipedriveApiAccess, p: { name: string; email: string; orgId: number | null }): Promise<number>;
+  /** email null = Kontakt nur mit Namen (weitere Person ohne Adresse) */
+  createPerson(a: PipedriveApiAccess, p: { name: string; email: string | null; orgId: number | null }): Promise<number>;
   createDeal(a: PipedriveApiAccess, d: { title: string; personId: number; orgId: number | null; pipelineId: number | null; stageId: number | null }): Promise<CrmDeal>;
   getPerson(a: PipedriveApiAccess, id: number): Promise<CrmPerson | null>;
   getOrganizationName(a: PipedriveApiAccess, id: number): Promise<string | null>;
@@ -56,6 +57,12 @@ export interface PipedriveCrm {
   addNote(a: PipedriveApiAccess, note: { dealId: number | null; personId: number | null; html: string }): Promise<number>;
   /** Deal auf „verloren“ setzen (optional mit Grund) */
   markDealLost(a: PipedriveApiAccess, id: number, reason: string | null): Promise<void>;
+  /** field_code eines Deal-Felds mit diesem Namen (null = gibt es nicht) */
+  findDealField(a: PipedriveApiAccess, name: string): Promise<string | null>;
+  /** Textfeld im Deal anlegen (Scope deal-fields:full); Ergebnis field_code */
+  createDealField(a: PipedriveApiAccess, name: string): Promise<string>;
+  /** Wert eines eigenen Felds im Deal setzen */
+  setDealField(a: PipedriveApiAccess, dealId: number, fieldCode: string, value: string): Promise<void>;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -98,7 +105,12 @@ const personSchema = z.object({
 export class ApiPipedriveCrm implements PipedriveCrm {
   constructor(private readonly f: Fetch = fetch) {}
 
-  private async call(a: PipedriveApiAccess, method: string, path: string, body?: unknown): Promise<{ status: number; data: unknown }> {
+  private async call(
+    a: PipedriveApiAccess,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<{ status: number; data: unknown; additional?: { next_cursor?: string | null } }> {
     let res: Response;
     try {
       res = await this.f(`${a.apiDomain.replace(/\/$/, "")}${path}`, {
@@ -116,8 +128,8 @@ export class ApiPipedriveCrm implements PipedriveCrm {
     if (res.status === 404) return { status: 404, data: null };
     if (res.status === 401) throw new PipedriveError("unauthorized", "Pipedrive-Zugang ungültig oder entzogen", 401);
     if (!res.ok) throw new PipedriveError("api", `Pipedrive-API-Fehler (${res.status})`, res.status);
-    const json = (await res.json().catch(() => ({}))) as { data?: unknown };
-    return { status: res.status, data: json?.data ?? null };
+    const json = (await res.json().catch(() => ({}))) as { data?: unknown; additional_data?: { next_cursor?: string | null } };
+    return { status: res.status, data: json?.data ?? null, additional: json?.additional_data };
   }
 
   async listActivityTypes(a: PipedriveApiAccess) {
@@ -190,10 +202,10 @@ export class ApiPipedriveCrm implements PipedriveCrm {
     return r.data.id;
   }
 
-  async createPerson(a: PipedriveApiAccess, p: { name: string; email: string; orgId: number | null }) {
+  async createPerson(a: PipedriveApiAccess, p: { name: string; email: string | null; orgId: number | null }) {
     const { data } = await this.call(a, "POST", "/api/v2/persons", {
       name: p.name.slice(0, 255),
-      emails: [{ value: p.email, primary: true, label: "work" }],
+      ...(p.email ? { emails: [{ value: p.email, primary: true, label: "work" }] } : {}),
       ...(p.orgId ? { org_id: p.orgId } : {}),
     });
     const r = idOnly.safeParse(data);
@@ -244,6 +256,32 @@ export class ApiPipedriveCrm implements PipedriveCrm {
   async deleteActivity(a: PipedriveApiAccess, id: number) {
     const { status } = await this.call(a, "DELETE", `/api/v2/activities/${id}`);
     return status !== 404;
+  }
+
+  async findDealField(a: PipedriveApiAccess, name: string) {
+    const wanted = name.trim().toLowerCase();
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page++) {
+      const q = new URLSearchParams({ limit: "500", ...(cursor ? { cursor } : {}) });
+      const res = await this.call(a, "GET", `/api/v2/dealFields?${q}`);
+      const fields = z.array(z.object({ field_name: z.string(), field_code: z.string() })).safeParse(res.data);
+      const hit = fields.success ? fields.data.find((f) => f.field_name.trim().toLowerCase() === wanted) : undefined;
+      if (hit) return hit.field_code;
+      cursor = res.additional?.next_cursor ?? null;
+      if (!cursor) break;
+    }
+    return null;
+  }
+
+  async createDealField(a: PipedriveApiAccess, name: string) {
+    const { data } = await this.call(a, "POST", "/api/v2/dealFields", { field_name: name.slice(0, 255), field_type: "varchar" });
+    const r = z.object({ field_code: z.string() }).safeParse(data);
+    if (!r.success) throw new PipedriveError("api", "Deal-Feld ohne field_code");
+    return r.data.field_code;
+  }
+
+  async setDealField(a: PipedriveApiAccess, dealId: number, fieldCode: string, value: string) {
+    await this.call(a, "PATCH", `/api/v2/deals/${dealId}`, { custom_fields: { [fieldCode]: value.slice(0, 255) } });
   }
 
   async markDealLost(a: PipedriveApiAccess, id: number, reason: string | null) {
@@ -310,9 +348,9 @@ export class FakePipedriveCrm implements PipedriveCrm {
     this.log.push({ op: "createOrganization", detail: { id, name } });
     return id;
   }
-  async createPerson(_a: PipedriveApiAccess, p: { name: string; email: string; orgId: number | null }) {
+  async createPerson(_a: PipedriveApiAccess, p: { name: string; email: string | null; orgId: number | null }) {
     const id = ++this.next;
-    this.persons.push({ id, name: p.name, email: p.email.toLowerCase(), orgId: p.orgId });
+    this.persons.push({ id, name: p.name, email: p.email?.toLowerCase() ?? null, orgId: p.orgId });
     this.log.push({ op: "createPerson", detail: { id, ...p } });
     return id;
   }
@@ -342,5 +380,20 @@ export class FakePipedriveCrm implements PipedriveCrm {
   }
   async markDealLost(_a: PipedriveApiAccess, id: number, reason: string | null) {
     this.log.push({ op: "markDealLost", detail: { id, reason } });
+  }
+  readonly dealFields: { name: string; code: string }[] = [];
+  readonly dealValues: Record<number, Record<string, string>> = {};
+  async findDealField(_a: PipedriveApiAccess, name: string) {
+    return this.dealFields.find((f) => f.name.toLowerCase() === name.toLowerCase())?.code ?? null;
+  }
+  async createDealField(_a: PipedriveApiAccess, name: string) {
+    const code = `f${++this.next}`;
+    this.dealFields.push({ name, code });
+    this.log.push({ op: "createDealField", detail: { name, code } });
+    return code;
+  }
+  async setDealField(_a: PipedriveApiAccess, dealId: number, fieldCode: string, value: string) {
+    (this.dealValues[dealId] ??= {})[fieldCode] = value;
+    this.log.push({ op: "setDealField", detail: { dealId, fieldCode, value } });
   }
 }

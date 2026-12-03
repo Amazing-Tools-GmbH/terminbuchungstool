@@ -145,12 +145,67 @@ describe("Aufträge an Pipedrive", () => {
     const [b1] = await db.admin<{ pipedrive_activity_id: string }>("select pipedrive_activity_id from bookings where status = 'confirmed' and email = 'maria.muster@kunde.example' order by created_at desc limit 1");
     expect(b1!.pipedrive_activity_id).toBeTruthy();
 
+    // weitere Person (ohne E-Mail): eigener Kontakt, neuer Deal, eigene Aktivität
+    expect((await jobs()).filter((j) => j.status === "queued").map((j) => j.type)).toEqual(["attendee_contacts"]);
+    await processPipedriveJobs(db.pool, { crm, access });
+    const ops = crm.log.slice(1).map((l) => l.op);
+    expect(ops.filter((o) => o !== "findOrganization")).toEqual(["createPerson", "createDeal", "createActivity"]);
+    const person = crm.log.find((l) => l.op === "createPerson")!.detail as { id: number; name: string; email: string | null };
+    expect(person).toMatchObject({ name: "Max Muster", email: null });
+    const deal = crm.log.find((l) => l.op === "createDeal")!.detail as { title: string; personId: number };
+    expect(deal).toMatchObject({ title: "Max Muster – Kunden-Workshop Radiowerbung", personId: person.id });
+    const act = crm.log.filter((l) => l.op === "createActivity")[1]!.detail as { deal_id: number; participants: unknown };
+    expect(act.participants).toEqual([{ person_id: person.id, primary: true }]);
+    // erneuter Lauf (z. B. Terminänderung) legt nichts doppelt an
+    await db.admin("insert into pipedrive_jobs (tenant_id, type, payload) select tenant_id, 'attendee_contacts', jsonb_build_object('booking_id', id::text) from bookings where status = 'confirmed' and email = 'maria.muster@kunde.example'");
+    const before = crm.log.length;
+    await processPipedriveJobs(db.pool, { crm, access });
+    expect(crm.log.slice(before).map((l) => l.op)).toEqual(["updateActivity"]);
+
     // Stornierung (durch das Team; Kunden können nicht mehr selbst stornieren)
     await db.admin("select public.cancel_booking($1, $2)", [tenant.id, token]);
     expect((await jobs()).filter((j) => j.status === "queued").map((j) => j.type)).toEqual(["cancel_activity"]);
+    const n = crm.log.length;
     await processPipedriveJobs(db.pool, { crm, access });
-    expect(crm.log.slice(1).map((l) => l.op)).toEqual(["deleteActivity", "addNote"]);
-    expect(String((crm.log[2]!.detail as { html: string }).html)).toMatch(/Terminbuchung storniert: Kunden-Workshop Radiowerbung/);
+    expect(crm.log.slice(n).map((l) => l.op)).toEqual(["deleteActivity", "deleteActivity", "addNote"]);
+    expect(String((crm.log.at(-1)!.detail as { html: string }).html)).toMatch(/Terminbuchung storniert: Kunden-Workshop Radiowerbung/);
+  });
+
+  it("weitere Personen mit E-Mail: Dublettencheck, je Person neuer Deal (Firma des Hauptkunden)", async () => {
+    // Deal 1001 hat eine Firma (Fake: orgId = Deal-ID); Anna gibt es in Pipedrive schon
+    const crm = new FakePipedriveCrm({
+      1001: { title: "Muster", person: { id: 5001, name: "Maria Muster", email: "maria.muster@kunde.example" }, org: "Muster GmbH" },
+      1002: { title: "Anna", person: { id: 5002, name: "Anna Alt", email: "anna@kunde.example" }, org: null },
+    });
+    const { token } = await invite(sales, { slotIds: null });
+    await bookSlot((fn) => db.as(ANON, fn), tenant, {
+      token,
+      slotId: slots[0]!,
+      seats: 3,
+      name: "Maria Muster",
+      email: "maria.muster@kunde.example",
+      extraAttendees: ["Anna Alt", "Neu Person"],
+      guests: [
+        { name: "Anna Alt", email: "anna@kunde.example" },
+        { name: "Neu Person", email: "neu@kunde.example" },
+      ],
+    });
+    await processPipedriveJobs(db.pool, { crm, access }); // Aktivität Hauptkunde
+    await processPipedriveJobs(db.pool, { crm, access }); // weitere Personen
+    const created = crm.log.filter((l) => l.op === "createPerson").map((l) => l.detail);
+    expect(created).toEqual([expect.objectContaining({ name: "Neu Person", email: "neu@kunde.example", orgId: 1001 })]);
+    const deals = crm.log.filter((l) => l.op === "createDeal").map((l) => l.detail as { personId: number; orgId: number | null });
+    expect(deals).toHaveLength(2);
+    expect(deals[0]).toMatchObject({ personId: 5002, orgId: 1001 });
+    const [b] = await db.admin<{ pd_attendees: { key: string; person_id: number; deal_id: number; activity_id: number }[] }>(
+      "select pd_attendees from bookings where status = 'confirmed' and email = 'maria.muster@kunde.example' order by created_at desc limit 1",
+    );
+    expect(b!.pd_attendees.map((a) => a.key)).toEqual(["anna alt#1", "neu person#1"]);
+    expect(b!.pd_attendees.every((a) => a.person_id && a.deal_id && a.activity_id)).toBe(true);
+    // keine Namen/E-Mails in pd_attendees außer dem Schlüssel
+    expect(JSON.stringify(b!.pd_attendees)).not.toContain("@");
+    await db.admin("select public.cancel_booking($1, $2)", [tenant.id, token]);
+    await processPipedriveJobs(db.pool, { crm, access });
   });
 
   it("ohne Deal (Panel im Kontakt): Aktivität nur am Kontakt", async () => {

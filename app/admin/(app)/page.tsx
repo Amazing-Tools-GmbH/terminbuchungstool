@@ -163,6 +163,9 @@ function EventPanel(props: {
         </span>
       </summary>
       <div className={styles.headRow} style={{ marginTop: 12 }}>
+        <Link className={styles.btnGhost} href={`/admin/teilnehmer/${event.id}`}>
+          {at("attendees.link")}
+        </Link>
         {manage && (
           <div className={styles.actions}>
             <details className={styles.inlineEdit}>

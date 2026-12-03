@@ -15,6 +15,7 @@ import { AdminError, toAdminError } from "./errors";
 export type PipedriveSettings = {
   activityType: string;
   panelPerson: boolean;
+  linkField: boolean;
   pipelineId: number | null;
   stageId: number | null;
 };
@@ -22,6 +23,7 @@ export type PipedriveSettings = {
 export const pipedriveSettingsSchema = z.object({
   activityType: z.string().trim().regex(/^[a-z0-9_]{1,60}$/),
   panelPerson: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
+  linkField: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
   pipelineId: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().int().positive().nullable()),
   stageId: z.preprocess((v) => (v === "" || v == null ? null : Number(v)), z.number().int().positive().nullable()),
 });
@@ -33,8 +35,8 @@ export async function loadPipedriveSettings(ctx: AdminContext): Promise<{
   optionsAvailable: boolean;
 }> {
   const settings = await withActor(ctx.actor, async (db) => {
-    const { rows } = await db.query<{ pd_activity_type: string; panel_person_enabled: boolean; new_deal_pipeline_id: string | null; new_deal_stage_id: string | null }>(
-      "select pd_activity_type, panel_person_enabled, new_deal_pipeline_id::text, new_deal_stage_id::text from public.tenants where id = $1",
+    const { rows } = await db.query<{ pd_activity_type: string; panel_person_enabled: boolean; pd_link_field_enabled: boolean; new_deal_pipeline_id: string | null; new_deal_stage_id: string | null }>(
+      "select pd_activity_type, panel_person_enabled, pd_link_field_enabled, new_deal_pipeline_id::text, new_deal_stage_id::text from public.tenants where id = $1",
       [ctx.tenant.id],
     );
     const r = rows[0];
@@ -42,6 +44,7 @@ export async function loadPipedriveSettings(ctx: AdminContext): Promise<{
     return {
       activityType: r.pd_activity_type,
       panelPerson: r.panel_person_enabled,
+      linkField: r.pd_link_field_enabled,
       pipelineId: r.new_deal_pipeline_id ? Number(r.new_deal_pipeline_id) : null,
       stageId: r.new_deal_stage_id ? Number(r.new_deal_stage_id) : null,
     };
@@ -69,9 +72,10 @@ export async function savePipedriveSettings(ctx: AdminContext, s: PipedriveSetti
   try {
     await withActor(ctx.actor, async (db) => {
       const res = await db.query(
-        `update public.tenants set pd_activity_type = $2, panel_person_enabled = $3, new_deal_pipeline_id = $4, new_deal_stage_id = $5
+        `update public.tenants set pd_activity_type = $2, panel_person_enabled = $3, new_deal_pipeline_id = $4, new_deal_stage_id = $5,
+                pd_link_field_enabled = $6
           where id = $1`,
-        [ctx.tenant.id, s.activityType, s.panelPerson, s.pipelineId, s.stageId],
+        [ctx.tenant.id, s.activityType, s.panelPerson, s.pipelineId, s.stageId, s.linkField],
       );
       if (res.rowCount === 0) throw new AdminError("forbidden");
     });

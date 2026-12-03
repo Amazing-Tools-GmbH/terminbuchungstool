@@ -44,6 +44,8 @@ export type PanelContext = {
   totals: { free: number; capacity: number };
   /** Versandweg "eigenes Postfach", aber das Postfach des Mitarbeiters ist nicht aktiv */
   mailboxMissing: boolean;
+  /** Buchungslink als Feld im Deal (firmenweit); ändern dürfen owner/admin */
+  linkField: { enabled: boolean; canChange: boolean };
 };
 
 const dayKeyOf = (d: Date, tz: string) =>
@@ -146,7 +148,14 @@ export async function loadPanelContext(s: PanelSession, actor: DbActor, tenant: 
            from public.tenants t where t.id = $1`,
         [tenant.id, s.uid],
       );
-      return { slots, i, booking, cancelledBooking, mailboxMissing: mb[0]?.missing === true };
+      const { rows: lf } = await db.query<{ enabled: boolean; role: string | null }>(
+        `select t.pd_link_field_enabled as enabled,
+                (select m.role::text from public.tenant_members m where m.tenant_id = t.id and m.user_id = $2 and m.status = 'active') as role
+           from public.tenants t where t.id = $1`,
+        [tenant.id, s.uid],
+      );
+      const linkField = { enabled: lf[0]?.enabled === true, canChange: lf[0]?.role === "owner" || lf[0]?.role === "admin" };
+      return { slots, i, booking, cancelledBooking, mailboxMissing: mb[0]?.missing === true, linkField };
     }),
   ]);
   // Absage mit „Deal verloren“? (Aufträge sind für sales nicht lesbar -> Server, nur für die sichtbare Einladung)
@@ -222,5 +231,6 @@ export async function loadPanelContext(s: PanelSession, actor: DbActor, tenant: 
       : null,
     totals: { free, capacity },
     mailboxMissing: data.mailboxMissing,
+    linkField: data.linkField,
   };
 }
