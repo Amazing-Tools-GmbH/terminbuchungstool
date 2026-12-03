@@ -150,16 +150,16 @@ describe("Mindestens ein Owner", () => {
 });
 
 describe("Panel im Kontakt", () => {
-  it("nur, wenn die Firma es eingeschaltet hat", async () => {
+  it("standardmäßig aktiv; ausgeschaltet nur ein Hinweis", async () => {
     const entry = { userId: 7200001, companyId: 7100001, dealId: null, personId: 5001 };
-    expect(await panel.startPanelSession(entry)).toMatchObject({ ok: false, error: "person_disabled" });
-    await db.admin("update tenants set panel_person_enabled = true where id = $1", [tenant.id]);
+    const r = await panel.startPanelSession(entry);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.session).toMatchObject({ deal: null, person: 5001 });
+    await db.admin("update tenants set panel_person_enabled = false where id = $1", [tenant.id]);
     try {
-      const r = await panel.startPanelSession(entry);
-      expect(r.ok).toBe(true);
-      if (r.ok) expect(r.session).toMatchObject({ deal: null, person: 5001 });
+      expect(await panel.startPanelSession(entry)).toMatchObject({ ok: false, error: "person_disabled" });
     } finally {
-      await db.admin("update tenants set panel_person_enabled = false where id = $1", [tenant.id]);
+      await db.admin("update tenants set panel_person_enabled = true where id = $1", [tenant.id]);
     }
   });
 });
