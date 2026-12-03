@@ -84,7 +84,11 @@ Mandantenfähiges Terminbuchungstool mit Pipedrive-Integration. Auftrag und Phas
   Button „Absagen oder ändern“. Absage im Panel (alle Rollen, `public.panel_cancel_booking`,
   `lib/panel/cancel.ts`): „Kunden neu einladen“ (Deal unberührt, alter Link gesperrt,
   Vertrieb lädt neu ein oder bucht) oder „Deal verloren“ (Auftrag `deal_lost` → Deal-Status lost); beide:
-  Aktivität gelöscht, Absage-Mail optional (Haken) und immer ohne Link. Panel im Kontakt (`resource=person`, Sitzung ohne Deal), abschaltbar über
+  Aktivität gelöscht, Absage-Mail optional (Haken) und immer ohne Link. Weitere Personen einer Buchung (`extra_attendees`, E-Mail aus `booking_guests`) werden in Pipedrive
+  eigene Kontakte (mit E-Mail per Dublettencheck, ohne immer neu), je Person ein NEUER Deal und eine eigene
+  Termin-Aktivität: Auftrag `attendee_contacts` nach `booking_activity`, Fortschritt in
+  `bookings.pd_attendees` (nur Schlüssel + IDs), `cancel_activity` löscht auch diese Aktivitäten.
+  Panel im Kontakt (`resource=person`, Sitzung ohne Deal), abschaltbar über
   `tenants.panel_person_enabled` (Standard an); Einträge dann am Kontakt. Einstellungen unter
   Admin → Pipedrive-Verbindung (`lib/admin/pipedrive-settings.ts`). Übersicht/Dashboard
   `/admin/uebersicht` (`lib/admin/dashboard.ts`).
@@ -96,7 +100,9 @@ Mandantenfähiges Terminbuchungstool mit Pipedrive-Integration. Auftrag und Phas
   `lib/app-settings.ts`, API `/api/app-settings`): Nutzerverwaltung für owner/admin; `/settings`
   bleibt der Einstieg ins Admin (neuer Tab).
 - Admin-Backend `/admin` (Server Components + Server Actions, zod, `lib/admin`), Texte in
-  `lib/texts/admin.ts`. Buchungen `/admin/buchungen` („Gebucht von“ = `bookings.booked_by`, per
+  `lib/texts/admin.ts`. Teilnehmerliste je Event `/admin/teilnehmer/<eventId>` (alle Rollen,
+  `lib/admin/attendee-list.ts`: Druckansicht A4 quer mit Unterschriftsspalte, CSV für Excel unter `…/csv`,
+  Semikolon + BOM, Formel-Injection entschärft). Buchungen `/admin/buchungen` („Gebucht von“ = `bookings.booked_by`, per
   Trigger aus `auth.uid()`: Mitarbeiter bei Direktbuchung, null = Kunde selbst). E-Mail-Vorlagen
   `/admin/vorlagen` (Mailtexte als `text_overrides`, nur Platzhalter des Standardtexts,
   `lib/admin/mail-templates.ts`). Pipedrive-Verbindung `/admin/pipedrive` (`lib/pipedrive/manage.ts`:

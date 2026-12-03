@@ -45,7 +45,8 @@ export interface PipedriveCrm {
   findOpenDeal(a: PipedriveApiAccess, personId: number): Promise<CrmDeal | null>;
   findOrganization(a: PipedriveApiAccess, name: string): Promise<number | null>;
   createOrganization(a: PipedriveApiAccess, name: string): Promise<number>;
-  createPerson(a: PipedriveApiAccess, p: { name: string; email: string; orgId: number | null }): Promise<number>;
+  /** email null = Kontakt nur mit Namen (weitere Person ohne Adresse) */
+  createPerson(a: PipedriveApiAccess, p: { name: string; email: string | null; orgId: number | null }): Promise<number>;
   createDeal(a: PipedriveApiAccess, d: { title: string; personId: number; orgId: number | null; pipelineId: number | null; stageId: number | null }): Promise<CrmDeal>;
   getPerson(a: PipedriveApiAccess, id: number): Promise<CrmPerson | null>;
   getOrganizationName(a: PipedriveApiAccess, id: number): Promise<string | null>;
@@ -190,10 +191,10 @@ export class ApiPipedriveCrm implements PipedriveCrm {
     return r.data.id;
   }
 
-  async createPerson(a: PipedriveApiAccess, p: { name: string; email: string; orgId: number | null }) {
+  async createPerson(a: PipedriveApiAccess, p: { name: string; email: string | null; orgId: number | null }) {
     const { data } = await this.call(a, "POST", "/api/v2/persons", {
       name: p.name.slice(0, 255),
-      emails: [{ value: p.email, primary: true, label: "work" }],
+      ...(p.email ? { emails: [{ value: p.email, primary: true, label: "work" }] } : {}),
       ...(p.orgId ? { org_id: p.orgId } : {}),
     });
     const r = idOnly.safeParse(data);
@@ -310,9 +311,9 @@ export class FakePipedriveCrm implements PipedriveCrm {
     this.log.push({ op: "createOrganization", detail: { id, name } });
     return id;
   }
-  async createPerson(_a: PipedriveApiAccess, p: { name: string; email: string; orgId: number | null }) {
+  async createPerson(_a: PipedriveApiAccess, p: { name: string; email: string | null; orgId: number | null }) {
     const id = ++this.next;
-    this.persons.push({ id, name: p.name, email: p.email.toLowerCase(), orgId: p.orgId });
+    this.persons.push({ id, name: p.name, email: p.email?.toLowerCase() ?? null, orgId: p.orgId });
     this.log.push({ op: "createPerson", detail: { id, ...p } });
     return id;
   }
