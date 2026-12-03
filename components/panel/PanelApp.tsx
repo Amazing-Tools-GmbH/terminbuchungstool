@@ -382,7 +382,7 @@ export function PanelApp(props: {
                 <button type="button" className={styles.cancelConfirm} onClick={() => void cancelBooking()} disabled={cancelBusy}>
                   {cancelBusy ? t("panel.cancel.submitting") : t("panel.cancel.submit")}
                 </button>
-                <button type="button" className={styles.linkSendBtn} onClick={() => setCancelOpen(false)} disabled={cancelBusy}>
+                <button type="button" className={styles.ghostBtn} onClick={() => setCancelOpen(false)} disabled={cancelBusy}>
                   {t("panel.cancel.back")}
                 </button>
               </div>
