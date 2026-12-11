@@ -56,7 +56,9 @@ export function PanelApp(props: {
   const [eventId, setEventId] = useState(initialEvent?.id ?? "");
   const [day, setDay] = useState<string | null>(initialSlot?.dayKey ?? null);
   const [selected, setSelected] = useState<string[]>(initialSlot ? [initialSlot.id] : []);
-  const [seats, setSeats] = useState(1);
+  // Personenzahl als Text: frei eintippbar (leer/zu groß erlaubt, dann Hinweis + Button aus)
+  const [seatsText, setSeatsText] = useState("1");
+  const seats = /^\d{1,4}$/.test(seatsText) ? Number(seatsText) : 0;
   const [attendees, setAttendees] = useState<{ name: string; email: string }[]>([]);
   const [inviteGuests, setInviteGuests] = useState(false);
   const [action, setAction] = useState<"book" | "link" | null>(null);
@@ -153,14 +155,14 @@ export function PanelApp(props: {
     setEventId(id);
     setDay(s?.dayKey ?? null);
     setSelected(s ? [s.id] : []);
-    setSeats(1);
+    setSeatsText("1");
     setAttendees([]);
     setInviteGuests(false);
   };
   const toggleSlot = (s: PanelSlot) => {
     if (s.free <= 0) return;
     setSelected([s.id]);
-    setSeats((n) => Math.min(Math.max(1, n), s.free));
+    setSeatsText((v) => (v.trim() === "" ? "1" : v));
   };
 
   const label = (s: PanelSlot) => `${s.weekdayShort}, ${s.date} · ${s.time}`;
@@ -188,6 +190,7 @@ export function PanelApp(props: {
   const chosen = slots.find((x) => x.id === selected[0]) ?? null;
   const alreadyBooked = inv?.status === "booked";
   const hasContact = !!ctx.person?.email;
+  const seatsProblem = !chosen || chosen.free <= 0 ? null : seats < 1 ? t("panel.seatsMissing") : seats > chosen.free ? t(chosen.free === 1 ? "panel.seatsTooManyOne" : "panel.seatsTooMany", { free: chosen.free }) : null;
   const canBook = !!event && hasContact && !busy && !!chosen && chosen.free > 0 && seats >= 1 && seats <= chosen.free && !alreadyBooked;
   const canLink = !!event && hasContact && !busy && !alreadyBooked && slots.some((x) => x.free > 0);
 
@@ -486,16 +489,25 @@ export function PanelApp(props: {
               <input
                 id="panel-seats"
                 className={styles.seatsInput}
-                type="number"
-                min={1}
-                max={chosen.free}
-                value={seats}
-                onChange={(e) => setSeats(Math.max(1, Math.min(chosen.free, Number(e.target.value) || 1)))}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                maxLength={4}
+                value={seatsText}
+                aria-invalid={seatsProblem ? true : undefined}
+                aria-describedby={seatsProblem ? "panel-seats-hint" : undefined}
+                onChange={(e) => setSeatsText(e.target.value.replace(/\D/g, "").slice(0, 4))}
               />
             </div>
           )}
+          {chosen && chosen.free > 0 && seatsProblem && (
+            <p id="panel-seats-hint" role="alert" className={styles.alert}>
+              {seatsProblem}
+            </p>
+          )}
 
-          {chosen && chosen.free > 0 && seats > 1 && (
+          {chosen && chosen.free > 0 && seats > 1 && seats <= chosen.free && (
             <fieldset className={styles.guests}>
               <legend className={styles.label}>{t("panel.guests.legend")}</legend>
               <label className={styles.checkRow}>
