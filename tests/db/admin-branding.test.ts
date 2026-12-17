@@ -81,4 +81,18 @@ describe("Erscheinungsbild", () => {
     expect((await tenantRow()).logo_path).toBeNull();
     spy.mockRestore();
   });
+
+  it("Einleitungstext der Buchungsseite: owner passt an und setzt zurück, sales nicht", async () => {
+    const overrides = async () =>
+      (await db.admin<{ o: Record<string, string> }>("select text_overrides as o from tenants where id = $1", [tenantId]))[0]!.o;
+    const base = { claim: "Neuer Claim", fontBody: "Inter" as const, fontDisplay: "Inter" as const, colors };
+    await branding.saveBranding(owner, { ...base, heroIntro: "Sucht euch einen Termin aus." });
+    expect((await overrides())["hero.introNoSeats"]).toBe("Sucht euch einen Termin aus.");
+    // ohne Feld (z. B. älteres Formular) bleibt die Anpassung
+    await branding.saveBranding(owner, base);
+    expect((await overrides())["hero.introNoSeats"]).toBe("Sucht euch einen Termin aus.");
+    await expect(branding.saveBranding(sales, { ...base, heroIntro: "Hack" })).rejects.toMatchObject({ code: "forbidden" });
+    await branding.saveBranding(owner, { ...base, heroIntro: "" });
+    expect(await overrides()).not.toHaveProperty("hero.introNoSeats");
+  });
 });

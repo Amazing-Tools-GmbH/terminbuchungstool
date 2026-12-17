@@ -1,7 +1,8 @@
 /** Erscheinungsbild: Logo-Prüfung und Speichern der Farben */
 import { describe, expect, it } from "vitest";
 import { detectImageType, svgIsSafe } from "@/lib/admin/branding";
-import { mergeBrandingTheme, normalizeColor } from "@/lib/admin/branding-logic";
+import { HERO_INTRO_KEY, brandingInputSchema, mergeBrandingTheme, mergeHeroIntro, normalizeColor } from "@/lib/admin/branding-logic";
+import { TEXTS } from "@/lib/texts";
 import { DEFAULT_THEME, parseTheme } from "@/lib/theme/schema";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
@@ -70,5 +71,25 @@ describe("Farben speichern", () => {
     expect(normalizeColor("#abc")).toBe("#AABBCC");
     expect(normalizeColor(" #a1b2c3 ")).toBe("#A1B2C3");
     expect(normalizeColor("linear-gradient(90deg, #fff 0%, #000 100%)")).toBe("linear-gradient(90deg, #fff 0%, #000 100%)");
+  });
+});
+
+describe("Einleitungstext der Buchungsseite", () => {
+  const std = TEXTS[HERO_INTRO_KEY].sie;
+  it("eigener Text wird gespeichert, andere Anpassungen bleiben", () => {
+    expect(mergeHeroIntro({ "aside.submit": "Anmelden" }, "  Sucht euch\n einen Termin aus. ", "sie")).toEqual({
+      "aside.submit": "Anmelden",
+      [HERO_INTRO_KEY]: "Sucht euch einen Termin aus.",
+    });
+  });
+  it("leer oder Standardtext entfernt die Anpassung", () => {
+    expect(mergeHeroIntro({ [HERO_INTRO_KEY]: "Alt" }, "", "sie")).toEqual({});
+    expect(mergeHeroIntro({ [HERO_INTRO_KEY]: "Alt" }, std, "sie")).toEqual({});
+  });
+  it("Formular: Länge begrenzt, Feld optional", () => {
+    const base = { claim: "", fontBody: "Inter", fontDisplay: "Inter", colors: {} };
+    expect(brandingInputSchema.parse(base).heroIntro).toBeUndefined();
+    expect(brandingInputSchema.parse({ ...base, heroIntro: " a  b " }).heroIntro).toBe("a b");
+    expect(brandingInputSchema.safeParse({ ...base, heroIntro: "x".repeat(301) }).success).toBe(false);
   });
 });

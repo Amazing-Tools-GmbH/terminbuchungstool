@@ -231,7 +231,8 @@ Mandantenfähiges Terminbuchungstool mit Pipedrive-Integration. Auftrag und Phas
   keine Anfragen an Google, weder beim Build noch zur Laufzeit. Nicht `next/font/google`.
 - Admin → Erscheinungsbild (`/admin/erscheinungsbild`, owner/admin): Logo (PNG/JPG/WebP/SVG ≤ 1 MB,
   Typ am Inhalt geprüft, SVG ohne aktive Inhalte, `lib/admin/branding.ts` → Asset-Storage +
-  `tenants.logo_path`), Claim, Schriften und Grundfarben (`lib/admin/branding-logic.ts`:
+  `tenants.logo_path`), Claim, Einleitungstext der Buchungsseite (`text_overrides`-Schlüssel
+  `hero.introNoSeats`, leer/Standard = keine Anpassung, max. 300 Zeichen), Schriften und Grundfarben (`lib/admin/branding-logic.ts`:
   Merge ins Theme, `themeInputSchema`, Live-Vorschau). Farbwahl liegt beim Kunden: KEIN
   Kontrast-Check, keine Warnung, kein Blockieren (entschieden).
 - Texte: `lib/texts` mit Varianten `sie`/`ihr`; Mandanten können einzelne Schlüssel über

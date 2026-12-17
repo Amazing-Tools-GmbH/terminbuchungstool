@@ -14,15 +14,19 @@ import styles from "./Admin.module.css";
 type Props = {
   action: (form: FormData) => void | Promise<void>;
   texts: Record<string, string>;
-  preview: { name: string; logoUrl: string | null; heroIntro: string; submit: string; change: string; slotsTitle: string };
-  initial: { claim: string; fontBody: string; fontDisplay: string; colors: Record<BrandingColorKey, string> };
+  preview: { name: string; logoUrl: string | null; submit: string; change: string; slotsTitle: string };
+  /** Standard-Einleitungstext (Anrede des Mandanten) – leeres Feld = Standard */
+  heroIntroDefault: string;
+  heroIntroMax: number;
+  initial: { claim: string; heroIntro: string; fontBody: string; fontDisplay: string; colors: Record<BrandingColorKey, string> };
 };
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
 
-export function BrandingEditor({ action, texts, preview, initial }: Props) {
+export function BrandingEditor({ action, texts, preview, heroIntroDefault, heroIntroMax, initial }: Props) {
   const t = (k: string, v?: Record<string, string | number>) => formatText(texts[k] ?? k, v);
   const [claim, setClaim] = useState(initial.claim);
+  const [heroIntro, setHeroIntro] = useState(initial.heroIntro);
   const [fontBody, setFontBody] = useState(initial.fontBody);
   const [fontDisplay, setFontDisplay] = useState(initial.fontDisplay);
   const [colors, setColors] = useState(initial.colors);
@@ -47,6 +51,27 @@ export function BrandingEditor({ action, texts, preview, initial }: Props) {
           <input id="branding-claim" name="claim" value={claim} maxLength={120} onChange={(e) => setClaim(e.target.value)} aria-describedby="branding-claim-hint" />
           <span id="branding-claim-hint" className={styles.hint}>
             {t("branding.claimHint")}
+          </span>
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="branding-hero-intro">{t("branding.heroIntro")}</label>
+          <textarea
+            id="branding-hero-intro"
+            name="heroIntro"
+            rows={3}
+            value={heroIntro}
+            maxLength={heroIntroMax}
+            className={styles.textarea}
+            onChange={(e) => setHeroIntro(e.target.value)}
+            aria-describedby="branding-hero-intro-hint"
+          />
+          <span id="branding-hero-intro-hint" className={styles.hint}>
+            {t("branding.heroIntroHint")}{" "}
+            {heroIntro.trim() !== heroIntroDefault && (
+              <button type="button" className={styles.linkButton} onClick={() => setHeroIntro(heroIntroDefault)}>
+                {t("branding.heroIntroReset")}
+              </button>
+            )}
           </span>
         </div>
         <div className={styles.form}>
@@ -153,7 +178,7 @@ export function BrandingEditor({ action, texts, preview, initial }: Props) {
           <div style={{ height: 6, background: theme.accentStrip }} />
           <div className={styles.previewHero} style={{ background: theme.heroBg, color: theme.heroInk }}>
             <div style={{ fontFamily: font(theme.fontDisplay), fontWeight: 800, fontSize: 20 }}>{t("branding.preview.heroTitle")}</div>
-            <div style={{ color: theme.heroSub, fontSize: 13 }}>{preview.heroIntro}</div>
+            <div style={{ color: theme.heroSub, fontSize: 13 }}>{heroIntro.trim() || heroIntroDefault}</div>
           </div>
           <div className={styles.previewBody}>
             <div style={{ fontWeight: 700, fontFamily: font(theme.fontDisplay) }}>{preview.slotsTitle}</div>
