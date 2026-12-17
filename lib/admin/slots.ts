@@ -20,7 +20,6 @@ export type AdminEvent = {
   location: string | null;
   description: string | null;
   status: string;
-  showSeats: boolean;
   /** öffentlicher Buchungslink (entschlüsselt; null = aus) */
   publicLink: string | null;
 };
@@ -56,7 +55,7 @@ export type AdminBooking = {
 export async function listEvents(ctx: AdminContext): Promise<AdminEvent[]> {
   return withActor(ctx.actor, async (db) => {
     const { rows } = await db.query<Omit<AdminEvent, "publicLink"> & { public_link_enc: string | null }>(
-      `select id, title, location, description, status::text as status, show_seats as "showSeats", public_link_enc from public.events
+      `select id, title, location, description, status::text as status, public_link_enc from public.events
         where tenant_id = $1 and status <> 'archived' order by created_at`,
       [ctx.tenant.id],
     );

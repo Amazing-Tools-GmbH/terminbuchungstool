@@ -66,15 +66,15 @@ async function expectCode(p: Promise<unknown>, code: string) {
 }
 
 describe("get_invitation_context", () => {
-  it("liefert Einladung, Veranstaltung und Termine mit Belegung (Seed)", async () => {
+  it("liefert Einladung, Veranstaltung und Termine – Belegung nur als Hinweis (Seed)", async () => {
     const token = db.seed.find((s) => s.slug === "antennevorarlberg")!.token;
     const ctx = await context(token);
     expect(ctx.invitation).toMatchObject({ name: "Maria Muster", expired: false });
     expect(ctx.event.title).toBe("Kunden-Workshop Radiowerbung");
     expect(ctx.slots).toHaveLength(5);
-    const frees = ctx.slots.map((s: { free: number }) => s.free);
-    expect(frees).toEqual([1, 0, 6, 13, 12]);
-    expect(ctx.slots[1].bookable).toBe(false);
+    // Seed: 11/12 belegt, 12/12 (ausgebucht), 4/10, 2/15, 0/12
+    expect(ctx.slots.map((s: { few_left: boolean }) => s.few_left)).toEqual([true, false, false, false, false]);
+    expect(ctx.slots.map((s: { bookable: boolean }) => s.bookable)).toEqual([true, false, true, true, true]);
     expect(ctx.booking).toBeNull();
   });
 
@@ -155,21 +155,59 @@ describe("book_slot", () => {
   });
 });
 
-describe("Platzzahlen je Event", () => {
-  it("Event ohne Platzanzeige: keine Zahlen an den Browser, freie Plätze gedeckelt", async () => {
-    const slot = await newSlot({ capacity: 50 });
-    const token = await newInvitation();
-    await db.admin("update events set show_seats = false where id = $1", [eventId]);
+describe("Buchungsseite verrät keine Platzzahlen", () => {
+  const FORBIDDEN = ["capacity", "booked", "free", "show_seats"];
+  const slotOf = async (token: string, slot: string) =>
+    (await context(token)).slots.find((x: { id: string }) => x.id === slot) as Record<string, unknown> | undefined;
+
+  it("persönlicher Link: keine Gesamtzahl, keine freien/belegten Plätze – auch nicht gedeckelt", async () => {
+    await newSlot({ capacity: 3 });
+    const ctx = await context(await newInvitation());
+    expect(ctx.slots.length).toBeGreaterThan(0);
+    expect(Object.keys(ctx.event)).not.toContain("show_seats");
+    for (const s of ctx.slots) for (const k of FORBIDDEN) expect(s).not.toHaveProperty(k);
+    expect(JSON.stringify(ctx)).not.toMatch(/"(capacity|booked|free)"/);
+  });
+
+  it("öffentlicher Event-Link: ebenfalls keine Platzzahlen", async () => {
+    const publicToken = generateToken();
+    await db.admin("update events set public_token_hash = $2 where id = $1", [eventId, hashToken(publicToken)]);
     try {
-      const ctx = await context(token);
-      expect(ctx.event.show_seats).toBe(false);
-      const s = ctx.slots.find((x: { id: string }) => x.id === slot);
-      expect(s).toMatchObject({ capacity: null, booked: null, free: 10, bookable: true });
+      const ctx = await db.as(ANON, async (c) =>
+        (await c.query("select public.get_public_event_context($1, $2) as r", [tenantId, publicToken])).rows[0].r,
+      );
+      expect(ctx.slots.length).toBeGreaterThan(0);
+      for (const s of ctx.slots) {
+        for (const k of FORBIDDEN) expect(s).not.toHaveProperty(k);
+        expect(typeof s.few_left).toBe("boolean");
+      }
     } finally {
-      await db.admin("update events set show_seats = true where id = $1", [eventId]);
+      await db.admin("update events set public_token_hash = null where id = $1", [eventId]);
     }
-    const s2 = (await context(token)).slots.find((x: { id: string }) => x.id === slot);
-    expect(s2).toMatchObject({ capacity: 50, free: 50 });
+  });
+
+  it("„Nur noch wenige Plätze“ erst ab 50 % Belegung, ausgebucht = nicht buchbar", async () => {
+    const slot = await newSlot({ capacity: 4 });
+    const viewer = await newInvitation();
+    expect(await slotOf(viewer, slot)).toMatchObject({ bookable: true, few_left: false });
+
+    await book(await newInvitation(), slot, 1); // 25 %
+    expect(await slotOf(viewer, slot)).toMatchObject({ bookable: true, few_left: false });
+
+    await book(await newInvitation(), slot, 1); // 50 %
+    expect(await slotOf(viewer, slot)).toMatchObject({ bookable: true, few_left: true });
+
+    await book(await newInvitation(), slot, 2); // 100 %
+    expect(await slotOf(viewer, slot)).toMatchObject({ bookable: false, few_left: false });
+  });
+
+  it("ungerade Kapazität: 3 von 5 belegt ist „wenige“, 2 von 5 nicht", async () => {
+    const slot = await newSlot({ capacity: 5 });
+    const viewer = await newInvitation();
+    await book(await newInvitation(), slot, 2);
+    expect(await slotOf(viewer, slot)).toMatchObject({ few_left: false });
+    await book(await newInvitation(), slot, 1);
+    expect(await slotOf(viewer, slot)).toMatchObject({ few_left: true });
   });
 });
 

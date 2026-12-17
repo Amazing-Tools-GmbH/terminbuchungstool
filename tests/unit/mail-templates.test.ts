@@ -27,12 +27,12 @@ describe("Vorlagen", () => {
   });
 
   it("Speichern: Standard/leer entfernt die Anpassung, andere Texte bleiben", () => {
-    const current = { "hero.intro": "Eigener Text", "mail.regards": "Alt" } as const;
+    const current = { "slots.title": "Eigener Text", "mail.regards": "Alt" } as const;
     const r = mergeMailOverrides(current, { "mail.regards": "", "mail.confirmation.title": TEXTS["mail.confirmation.title"].sie, "mail.greeting": "Servus {name}," }, "sie");
-    expect(r).toEqual({ ok: true, overrides: { "hero.intro": "Eigener Text", "mail.greeting": "Servus {name}," } });
+    expect(r).toEqual({ ok: true, overrides: { "slots.title": "Eigener Text", "mail.greeting": "Servus {name}," } });
     expect(mergeMailOverrides({}, { "mail.greeting": "Hi {x}" }, "sie").ok).toBe(false);
     // unbekannte Schlüssel werden ignoriert
-    expect(mergeMailOverrides({}, { "hero.intro": "x" }, "sie")).toEqual({ ok: true, overrides: {} });
+    expect(mergeMailOverrides({}, { "slots.title": "x" }, "sie")).toEqual({ ok: true, overrides: {} });
   });
 
   it("Anpassung erscheint in der gerenderten Mail", () => {

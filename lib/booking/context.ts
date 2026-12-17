@@ -7,14 +7,13 @@ export const slotSchema = z.object({
   id: z.string().uuid(),
   starts_at: ts,
   ends_at: ts,
-  /** null = Event zeigt Kunden keine Platzzahlen */
-  capacity: z.number().int().nullable(),
-  booked: z.number().int().nullable(),
-  free: z.number().int(),
+  // Platzzahlen verlassen die DB auf dem öffentlichen Weg nie – nur der Hinweis few_left
   own_seats: z.number().int(),
   location: z.string().nullable(),
   status: z.enum(["open", "closed", "cancelled"]),
   bookable: z.boolean(),
+  /** mindestens 50 % der Plätze vergeben -> „Nur noch wenige Plätze verfügbar“ */
+  few_left: z.boolean().default(false),
 });
 
 export const publicEventContextSchema = z.object({
@@ -25,7 +24,6 @@ export const publicEventContextSchema = z.object({
     intro_text: z.string().nullable(),
     location: z.string().nullable(),
     status: z.enum(["draft", "published", "archived"]),
-    show_seats: z.boolean().default(true),
   }),
   slots: z.array(slotSchema),
 });
@@ -48,7 +46,6 @@ export const invitationContextSchema = z.object({
     intro_text: z.string().nullable(),
     location: z.string().nullable(),
     status: z.enum(["draft", "published", "archived"]),
-    show_seats: z.boolean().default(true),
   }),
   slots: z.array(slotSchema),
   booking: z

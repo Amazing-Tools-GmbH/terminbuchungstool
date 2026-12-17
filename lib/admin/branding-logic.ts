@@ -5,6 +5,15 @@
 import { z } from "zod";
 import { DEFAULT_THEME, themeInputSchema } from "@/lib/theme/schema";
 import { FONT_NAMES } from "@/lib/theme/font-names";
+import { TEXTS, textOverridesSchema, type Anrede, type TextOverrides } from "@/lib/texts";
+
+/**
+ * Einleitungstext der Buchungsseite (unter dem Event-Titel). Pflegbar im
+ * Erscheinungsbild, gespeichert als text_overrides-Eintrag. Der Schlüssel heißt
+ * aus historischen Gründen "hero.introNoSeats" (bestehende Anpassungen bleiben).
+ */
+export const HERO_INTRO_KEY = "hero.introNoSeats" as const;
+export const HERO_INTRO_MAX = 300;
 
 /** Im Admin pflegbare Farben; paint = Farbe ODER linear-gradient */
 export const BRANDING_COLORS = [
@@ -36,6 +45,12 @@ export const brandingInputSchema = z.object({
   fontBody: z.enum(FONT_NAMES),
   fontDisplay: z.enum(FONT_NAMES),
   colors: z.record(z.enum(BRANDING_COLORS.map((c) => c.key) as [BrandingColorKey, ...BrandingColorKey[]]), z.string().trim().max(300)),
+  /** Einleitungstext; fehlt er, bleibt die bisherige Anpassung unverändert */
+  heroIntro: z
+    .string()
+    .transform((v) => v.replace(/\s+/g, " ").trim())
+    .pipe(z.string().max(HERO_INTRO_MAX))
+    .optional(),
 });
 export type BrandingInput = z.infer<typeof brandingInputSchema>;
 
@@ -72,4 +87,16 @@ export function normalizeColor(v: string): string {
   const m = /^#([0-9a-fA-F]{3})$/.exec(s);
   if (m) return `#${[...m[1]!].map((c) => c + c).join("")}`.toUpperCase();
   return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : s;
+}
+
+/**
+ * Einleitungstext in text_overrides übernehmen: leer oder gleich dem
+ * Standardtext der Anrede = Anpassung entfernen; andere Anpassungen bleiben.
+ */
+export function mergeHeroIntro(current: TextOverrides, value: string, anrede: Anrede): TextOverrides {
+  const next: Record<string, string> = { ...current };
+  const v = value.replace(/\s+/g, " ").trim();
+  if (!v || v === TEXTS[HERO_INTRO_KEY][anrede]) delete next[HERO_INTRO_KEY];
+  else next[HERO_INTRO_KEY] = v.slice(0, HERO_INTRO_MAX);
+  return textOverridesSchema.parse(next) as TextOverrides;
 }

@@ -69,8 +69,8 @@ export default async function BookingPage({ params }: { params: Promise<{ token:
     const pub = await loadPublicEventContext(runAnon, tenant.id, token);
     if (pub && pub.event.status === "published") {
       const ptz = tenant.timezone;
-      // ohne Platzanzeige nur buchbare Termine (Datum + Uhrzeit, keine Belegung)
-      const pubSlots: SlotDisplay[] = pub.slots.filter((s) => pub.event.show_seats || s.bookable).map((s) => {
+      // nur buchbare Termine; keine Platzzahlen, nur der Hinweis „wenige Plätze“
+      const pubSlots: SlotDisplay[] = pub.slots.filter((s) => s.bookable).map((s) => {
         const d = new Date(s.starts_at);
         const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("de-AT", { timeZone: ptz, ...o }).format(d);
         return {
@@ -80,10 +80,7 @@ export default async function BookingPage({ params }: { params: Promise<{ token:
           dayNum: part({ day: "numeric" }).replace(".", ""),
           monthShort: part({ month: "short" }),
           location: s.location,
-          capacity: s.capacity,
-          booked: s.booked,
-          free: s.free,
-          ownSeats: 0,
+          fewLeft: s.few_left,
           bookable: s.bookable,
         };
       });
@@ -93,7 +90,7 @@ export default async function BookingPage({ params }: { params: Promise<{ token:
           <BookingApp
             token={token}
             texts={resolveTexts(tenant.anrede, tenant.textOverrides)}
-            event={{ title: pub.event.title, intro: pub.event.intro_text, showSeats: pub.event.show_seats }}
+            event={{ title: pub.event.title, intro: pub.event.intro_text }}
             invitation={{ name: "", email: "" }}
             slots={pubSlots}
             booking={null}
@@ -132,16 +129,13 @@ export default async function BookingPage({ params }: { params: Promise<{ token:
       monthShort: part({ month: "short" }),
     };
   };
-  // ohne Platzanzeige nur buchbare Termine (Datum + Uhrzeit, keine Belegung)
-  const slots: SlotDisplay[] = ctx.slots.filter((s) => ctx.event.show_seats || s.bookable).map((s) => ({
+  // nur buchbare Termine; keine Platzzahlen, nur der Hinweis „wenige Plätze“
+  const slots: SlotDisplay[] = ctx.slots.filter((s) => s.bookable).map((s) => ({
     id: s.id,
     ...formatSlot(s.starts_at, s.ends_at, tz),
     ...dayParts(s.starts_at),
     location: s.location,
-    capacity: s.capacity,
-    booked: s.booked,
-    free: s.free,
-    ownSeats: s.own_seats,
+    fewLeft: s.few_left,
     bookable: s.bookable,
   }));
 
@@ -187,7 +181,7 @@ export default async function BookingPage({ params }: { params: Promise<{ token:
       <BookingApp
         token={token}
         texts={resolveTexts(tenant.anrede, tenant.textOverrides)}
-        event={{ title: ctx.event.title, intro: ctx.event.intro_text, showSeats: ctx.event.show_seats }}
+        event={{ title: ctx.event.title, intro: ctx.event.intro_text }}
         invitation={{ name: ctx.invitation.name, email: ctx.invitation.email }}
         slots={slots}
         booking={booking}

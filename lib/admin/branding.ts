@@ -9,7 +9,8 @@ import { withActor } from "@/lib/db";
 import { assetStorage } from "@/lib/storage";
 import type { AdminContext } from "@/lib/auth/admin";
 import { AdminError, toAdminError } from "./errors";
-import { mergeBrandingTheme, type BrandingInput } from "./branding-logic";
+import { parseTextOverrides } from "@/lib/texts";
+import { mergeBrandingTheme, mergeHeroIntro, type BrandingInput } from "./branding-logic";
 
 export const LOGO_MAX_BYTES = 1024 * 1024;
 
@@ -76,20 +77,29 @@ export async function removeLogo(ctx: AdminContext): Promise<void> {
   await updateTenant(ctx, "update public.tenants set logo_path = null where id = $1", [ctx.tenant.id]);
 }
 
-/** Claim, Farben und Schriften speichern */
+/** Claim, Farben, Schriften und Einleitungstext der Buchungsseite speichern (eine Transaktion) */
 export async function saveBranding(ctx: AdminContext, input: BrandingInput): Promise<void> {
   if (ctx.role === "sales") throw new AdminError("forbidden");
-  const current = await withActor(ctx.actor, async (db) => {
-    const { rows } = await db.query<{ theme: unknown }>("select theme from public.tenants where id = $1", [ctx.tenant.id]);
-    return rows[0]?.theme;
-  });
-  const merged = mergeBrandingTheme(current, input);
-  if (!merged.ok) throw new AdminError(merged.error);
-  await updateTenant(ctx, "update public.tenants set theme = $2::jsonb, claim = $3 where id = $1", [
-    ctx.tenant.id,
-    JSON.stringify(merged.theme),
-    input.claim,
-  ]);
+  try {
+    await withActor(ctx.actor, async (db) => {
+      const { rows } = await db.query<{ theme: unknown; text_overrides: unknown; anrede: "sie" | "ihr" }>(
+        "select theme, text_overrides, anrede from public.tenants where id = $1 for update",
+        [ctx.tenant.id],
+      );
+      if (!rows[0]) throw new AdminError("forbidden");
+      const merged = mergeBrandingTheme(rows[0].theme, input);
+      if (!merged.ok) throw new AdminError(merged.error);
+      const overrides =
+        input.heroIntro === undefined ? null : mergeHeroIntro(parseTextOverrides(rows[0].text_overrides), input.heroIntro, rows[0].anrede);
+      const res = await db.query(
+        `update public.tenants set theme = $2::jsonb, claim = $3, text_overrides = coalesce($4::jsonb, text_overrides) where id = $1`,
+        [ctx.tenant.id, JSON.stringify(merged.theme), input.claim, overrides === null ? null : JSON.stringify(overrides)],
+      );
+      if (res.rowCount === 0) throw new AdminError("forbidden");
+    });
+  } catch (err) {
+    throw toAdminError(err);
+  }
 }
 
 async function updateTenant(ctx: AdminContext, sql: string, params: unknown[]): Promise<void> {

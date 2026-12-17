@@ -45,6 +45,7 @@ export async function saveBrandingAction(form: FormData) {
     fontBody: form.get("fontBody"),
     fontDisplay: form.get("fontDisplay"),
     colors,
+    heroIntro: typeof form.get("heroIntro") === "string" ? form.get("heroIntro") : undefined,
   });
   if (!parsed.success) done({ error: "invalid_input" });
   const error = await attempt(() => saveBranding(ctx, parsed.data));

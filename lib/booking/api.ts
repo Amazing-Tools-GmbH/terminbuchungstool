@@ -30,7 +30,8 @@ export function errorResponse(tenant: PublicTenant, err: unknown): Response {
   const t = createTranslator(tenant.anrede, tenant.textOverrides);
   if (err instanceof BookingError) {
     return Response.json(
-      { ok: false, error: err.code, message: t(messageKeyFor(err.code)), detail: err.detail ?? null },
+      // ohne err.detail: das enthält z. B. bei not_enough_seats die Zahl freier Plätze
+      { ok: false, error: err.code, message: t(messageKeyFor(err.code)) },
       { status: httpStatusFor(err.code) },
     );
   }

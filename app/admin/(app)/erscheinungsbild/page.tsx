@@ -1,8 +1,8 @@
 import { requireAdmin } from "@/lib/auth/admin";
 import { flashMessages } from "@/lib/admin/messages";
-import { BRANDING_COLORS, type BrandingColorKey } from "@/lib/admin/branding-logic";
+import { BRANDING_COLORS, HERO_INTRO_KEY, HERO_INTRO_MAX, type BrandingColorKey } from "@/lib/admin/branding-logic";
 import { LOGO_MAX_BYTES } from "@/lib/admin/branding";
-import { createTranslator } from "@/lib/texts";
+import { TEXTS, createTranslator } from "@/lib/texts";
 import { ADMIN_TEXTS, at } from "@/lib/texts/admin";
 import { BrandingEditor } from "@/components/admin/BrandingEditor";
 import styles from "@/components/admin/Admin.module.css";
@@ -88,13 +88,15 @@ export default async function BrandingPage({ searchParams }: { searchParams: Sea
           preview={{
             name: tenant.name,
             logoUrl: tenant.logoUrl,
-            heroIntro: tb("hero.intro"),
             submit: tb("aside.submit"),
             change: tb("done.google"),
             slotsTitle: tb("slots.title"),
           }}
+          heroIntroDefault={TEXTS[HERO_INTRO_KEY][tenant.anrede]}
+          heroIntroMax={HERO_INTRO_MAX}
           initial={{
             claim: tenant.claim ?? "",
+            heroIntro: tb(HERO_INTRO_KEY),
             fontBody: tenant.theme.fontBody,
             fontDisplay: tenant.theme.fontDisplay,
             colors: Object.fromEntries(BRANDING_COLORS.map((c) => [c.key, tenant.theme[c.key]])) as Record<BrandingColorKey, string>,

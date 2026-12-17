@@ -160,47 +160,12 @@
   color: var(--tb-disabled-ink);
 }
 
-.cardLoad {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.cardFew {
+  display: block;
   margin-top: 10px;
-}
-
-.bar {
-  display: block;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--tb-line);
-  overflow: hidden;
-}
-
-.barFill {
-  display: block;
-  height: 100%;
-  background: var(--tb-success);
-}
-
-.cardFree {
   font-size: 14px;
   font-weight: 600;
-  color: var(--tb-success);
-}
-
-.card[data-level="low"] .cardFree {
   color: var(--tb-warning);
-}
-
-.card[data-level="low"] .barFill {
-  background: var(--tb-warning);
-}
-
-.card[data-level="full"] .cardFree {
-  color: var(--tb-danger);
-}
-
-.card[data-level="full"] .barFill {
-  background: var(--tb-danger);
 }
 
 /* ---------- Buchungsbox ---------- */
