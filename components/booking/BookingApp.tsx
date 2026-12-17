@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { formatText, type ResolvedTexts, type TextKey } from "@/lib/texts";
-import { checkAttendees } from "@/lib/booking/input";
+import { CUSTOMER_MAX_SEATS, checkAttendees } from "@/lib/booking/input";
 import styles from "./Booking.module.css";
 
 export type SlotDisplay = {
@@ -17,12 +17,8 @@ export type SlotDisplay = {
   dayNum: string;
   monthShort: string;
   location: string | null;
-  /** null = Event zeigt keine Platzzahlen */
-  capacity: number | null;
-  booked: number | null;
-  free: number;
-  /** eigene Plätze in diesem Slot (bei bestehender Buchung) */
-  ownSeats: number;
+  /** Kunden sehen nie Platzzahlen – nur diesen Hinweis (ab 50 % Belegung) */
+  fewLeft: boolean;
   bookable: boolean;
 };
 
@@ -47,7 +43,7 @@ export type BookingDisplay = {
 type Props = {
   token: string;
   texts: ResolvedTexts;
-  event: { title: string; intro: string | null; showSeats: boolean };
+  event: { title: string; intro: string | null };
   invitation: { name: string; email: string };
   slots: SlotDisplay[];
   booking: BookingDisplay | null;
@@ -77,7 +73,7 @@ export function BookingApp(props: Props) {
         <div className={`tb-container ${styles.heroInner}`}>
           <span className={styles.eyebrow}>{t(props.publicLink ? "hero.public" : "hero.eyebrow")}</span>
           <h1 className={styles.heroTitle}>{props.event.title}</h1>
-          <p className={styles.heroIntro}>{props.event.intro || t(props.event.showSeats ? "hero.intro" : "hero.introNoSeats")}</p>
+          <p className={styles.heroIntro}>{props.event.intro || t("hero.introNoSeats")}</p>
         </div>
       </section>
       <div className={`tb-container ${styles.layout}`}>
@@ -126,11 +122,8 @@ function SelectionView(
   const ids = { seats: useId(), name: useId(), email: useId(), org: useId(), extra: useId(), invite: useId(), inviteHint: useId(), error: useId() };
 
   const selected = slots.find((s) => s.id === selectedId) ?? null;
-  const maxSeats = selected ? selected.free + selected.ownSeats : 0;
-
-  useEffect(() => {
-    if (selected && seats > maxSeats) setSeats(Math.max(1, maxSeats));
-  }, [selected, seats, maxSeats]);
+  // feste Obergrenze (verrät keine freien Plätze); reicht es nicht, meldet der Server das
+  const maxSeats = CUSTOMER_MAX_SEATS;
 
   function pick(slot: SlotDisplay) {
     setSelectedId(slot.id);
@@ -226,7 +219,6 @@ function SelectionView(
                       <SlotCard
                         slot={s}
                         t={t}
-                        showSeats={props.event.showSeats}
                         selected={s.id === selectedId}
                         disabled={!bookingOpen || !s.bookable}
                         onPick={() => pick(s)}
@@ -290,7 +282,6 @@ function SelectionView(
                 >
                   +
                 </button>
-                {props.event.showSeats && <span className={styles.muted}>{t("aside.seatsMax", { max: maxSeats })}</span>}
               </div>
             </div>
 
@@ -416,35 +407,22 @@ function SelectionView(
 function SlotCard({
   slot,
   t,
-  showSeats: eventShowsSeats,
   selected,
   disabled,
   onPick,
 }: {
   slot: SlotDisplay;
   t: T;
-  /** Event zeigt Platzzahlen (sonst nur Datum/Uhrzeit) */
-  showSeats: boolean;
   selected: boolean;
   disabled: boolean;
   onPick: () => void;
 }) {
-  const full = slot.free + slot.ownSeats <= 0;
-  const showSeats = eventShowsSeats && slot.capacity !== null && slot.booked !== null;
-  const pct = showSeats && slot.capacity! > 0 ? Math.min(100, Math.round((slot.booked! / slot.capacity!) * 100)) : full ? 100 : 0;
-  const level = full ? "full" : showSeats && slot.free <= 3 ? "low" : "ok";
-  const freeText = full
-    ? t("slots.full")
-    : slot.free === 1
-      ? t("slots.freeOne", { capacity: slot.capacity ?? 0 })
-      : t("slots.free", { free: slot.free, capacity: slot.capacity ?? 0 });
-
   return (
     <button
       type="button"
       className={styles.card}
       data-selected={selected || undefined}
-      data-level={level}
+      data-level={slot.fewLeft ? "low" : "ok"}
       aria-pressed={selected}
       disabled={disabled}
       onClick={onPick}
@@ -455,15 +433,8 @@ function SlotCard({
         {slot.time}
         {slot.location ? ` · ${slot.location}` : ""}
       </span>
-      {/* ohne Platzanzeige: nur Datum und Uhrzeit */}
-      {showSeats && (
-        <span className={styles.cardLoad}>
-          <span className={styles.bar} aria-hidden="true">
-            <span className={styles.barFill} style={{ width: `${pct}%` }} />
-          </span>
-          <span className={styles.cardFree}>{freeText}</span>
-        </span>
-      )}
+      {/* nie Platzzahlen – nur ab 50 % Belegung ein Hinweis */}
+      {slot.fewLeft && <span className={styles.cardFew}>{t("slots.fewLeft")}</span>}
     </button>
   );
 }

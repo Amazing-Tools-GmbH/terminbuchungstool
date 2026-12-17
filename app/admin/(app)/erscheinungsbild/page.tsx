@@ -88,7 +88,7 @@ export default async function BrandingPage({ searchParams }: { searchParams: Sea
           preview={{
             name: tenant.name,
             logoUrl: tenant.logoUrl,
-            heroIntro: tb("hero.intro"),
+            heroIntro: tb("hero.introNoSeats"),
             submit: tb("aside.submit"),
             change: tb("done.google"),
             slotsTitle: tb("slots.title"),

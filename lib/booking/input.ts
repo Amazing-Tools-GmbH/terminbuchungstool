@@ -7,6 +7,13 @@ export const guestInputSchema = z.object({
 });
 export type GuestInput = z.infer<typeof guestInputSchema>;
 
+/**
+ * Obergrenze der Personenauswahl auf der Buchungsseite. Fest, damit sie
+ * nichts über freie Plätze verrät; reicht es nicht, lehnt die DB ab
+ * (TB:not_enough_seats, ohne Zahl).
+ */
+export const CUSTOMER_MAX_SEATS = 10;
+
 /** Eingaben der Buchungs-API (Client -> Server). Die DB prüft zusätzlich. */
 export const bookInputSchema = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{20,200}$/),

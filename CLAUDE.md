@@ -172,9 +172,11 @@ Mandantenfähiges Terminbuchungstool mit Pipedrive-Integration. Auftrag und Phas
   `link_contact` (`lib/pipedrive/jobs.ts`): Kontakt per E-Mail suchen (Dublettencheck), offenen
   Deal nehmen, sonst Kontakt/Firma/Deal anlegen (`tenants.new_deal_pipeline_id/stage_id`), dann
   Aktivität. Mails dazu immer über die System-Adresse (kein einladender Mitarbeiter).
-- Buchungsseite: erst Tag, dann Termine des Tages (wie im Panel). `events.show_seats` = Platzzahlen
-  für Kunden (aus ⇒ nur Datum/Uhrzeit der buchbaren Termine; keine Zahlen, keine Belegung, kein
-  „ausgebucht“, ausgebuchte Termine erscheinen nicht; Zahlen werden nicht ausgeliefert).
+- Buchungsseite: erst Tag, dann Termine des Tages (wie im Panel). Kunden sehen NIE Platzzahlen
+  (keine Gesamtzahl, keine freien/belegten Plätze, kein Balken, kein „max. n“); die öffentlichen
+  Kontextfunktionen liefern sie gar nicht erst aus. Einziger Hinweis: `few_left` (≥ 50 % belegt)
+  ⇒ „Nur noch wenige Plätze verfügbar“. Nur buchbare Termine erscheinen. Personenauswahl fest bis
+  `CUSTOMER_MAX_SEATS`; API-Fehler an Kunden ohne `detail`. Admin/Panel zeigen Zahlen weiterhin.
 - Buchungsseite `/b/[token]`: Server lädt Kontext über `get_invitation_context` (als `anon`),
   Client-Komponente `components/booking/BookingApp.tsx`; Texte als aufgelöstes Wörterbuch
   (`resolveTexts`), Datums-Formatierung serverseitig in der Mandanten-Zeitzone.

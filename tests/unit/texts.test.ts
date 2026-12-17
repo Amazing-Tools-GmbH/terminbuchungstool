@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TEXTS, createTranslator, parseTextOverrides, textOverridesSchema } from "@/lib/texts";
+import { TEXTS, createTranslator, parseTextOverrides, resolveTexts, textOverridesSchema } from "@/lib/texts";
 
 describe("Texte je Anrede", () => {
   it("liefert Ihr- bzw. Sie-Variante", () => {
@@ -8,7 +8,15 @@ describe("Texte je Anrede", () => {
   });
 
   it("ersetzt Platzhalter", () => {
-    expect(createTranslator("sie")("slots.free", { free: 3, capacity: 12 })).toBe("3 von 12 Plätzen frei");
+    expect(createTranslator("sie")("slots.onDay", { day: "Montag, 3. März" })).toBe("Termine am Montag, 3. März");
+  });
+
+  it("Buchungsseite: Hinweis ohne Zahlen, keine Platzzahl-Texte mehr", () => {
+    expect(createTranslator("ihr")("slots.fewLeft")).toBe("Nur noch wenige Plätze verfügbar");
+    for (const anrede of ["ihr", "sie"] as const) {
+      const all = Object.values(resolveTexts(anrede)).join("\n");
+      expect(all).not.toMatch(/\{(free|capacity|booked|max)\}/);
+    }
   });
 
   it("Overrides gewinnen; unbekannte/ungültige werden ignoriert", () => {

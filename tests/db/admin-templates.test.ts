@@ -26,7 +26,7 @@ beforeAll(async () => {
   };
   owner = ctx("owner");
   sales = ctx("sales");
-  await db.admin(`update tenants set text_overrides = '{"hero.intro": "Eigener Text"}' where id = $1`, [tenantId]);
+  await db.admin(`update tenants set text_overrides = '{"slots.title": "Eigener Text"}' where id = $1`, [tenantId]);
 });
 
 afterAll(async () => {
@@ -40,7 +40,7 @@ const overrides = async () => (await db.admin<{ text_overrides: Record<string, s
 describe("E-Mail-Vorlagen", () => {
   it("owner speichert, andere Texte bleiben erhalten", async () => {
     await store.saveMailTemplates(owner, { "mail.regards": "Herzliche Grüße", "mail.greeting": "" });
-    expect(await overrides()).toEqual({ "hero.intro": "Eigener Text", "mail.regards": "Herzliche Grüße" });
+    expect(await overrides()).toEqual({ "slots.title": "Eigener Text", "mail.regards": "Herzliche Grüße" });
   });
 
   it("ungültige Platzhalter werden abgelehnt, sales darf nicht", async () => {
