@@ -97,6 +97,14 @@ ask SYSTEM_SMTP_SECURE "TLS ab Verbindungsbeginn? (true bei 465, false bei 587/S
 ask SYSTEM_SMTP_USER "SMTP-Benutzer"
 ask_secret SYSTEM_SMTP_PASS "SMTP-Passwort"
 
+echo
+echo "== Postfach verbinden: Microsoft (optional, leer lassen = nur SMTP)"
+echo "   Entra ID -> App-Registrierungen -> App (mehrinstanzenfähig), Berechtigungen Mail.Send,"
+echo "   User.Read, offline_access; Redirect-URI https://meetings.atools.de/api/mail/oauth/microsoft/callback"
+echo "   Secret: unter Zertifikate & Geheimnisse den WERT nehmen, nicht die Geheimnis-ID."
+ask MICROSOFT_CLIENT_ID "MICROSOFT_CLIENT_ID (Anwendungs-ID)"
+ask_secret MICROSOFT_CLIENT_SECRET "MICROSOFT_CLIENT_SECRET"
+
 TMP=$(mktemp "$(dirname "$ENV_FILE")/.env.XXXXXX")
 trap 'rm -f "$TMP"' EXIT
 chmod 0600 "$TMP"
@@ -135,6 +143,10 @@ chmod 0600 "$TMP"
   echo "SYSTEM_SMTP_SECURE=$(q "$SYSTEM_SMTP_SECURE")"
   echo "SYSTEM_SMTP_USER=$(q "$SYSTEM_SMTP_USER")"
   echo "SYSTEM_SMTP_PASS=$(q "$SYSTEM_SMTP_PASS")"
+  echo
+  echo "# Postfach verbinden (leer = Button \"noch nicht eingerichtet\")"
+  echo "MICROSOFT_CLIENT_ID=$(q "$MICROSOFT_CLIENT_ID")"
+  echo "MICROSOFT_CLIENT_SECRET=$(q "$MICROSOFT_CLIENT_SECRET")"
   echo
   echo "# in Produktion ohnehin immer aus"
   echo "DEV_TOOLS_ENABLED=false"
