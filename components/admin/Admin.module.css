@@ -90,6 +90,10 @@
 }
 .btn { background: var(--adm-accent); color: var(--adm-accent-ink) !important; border: 1px solid var(--adm-accent); }
 .btn:hover { background: #8a2a06; }
+/* Microsoft/Outlook: feste Markenfarbe (Weiß auf #0f6cbd = 5,0:1) */
+.btnMicrosoft { background: #0f6cbd; border-color: #0f6cbd; color: #fff !important; }
+.btnMicrosoft:hover { background: #0c5aa0; border-color: #0c5aa0; }
+.btnIcon { width: 22px; height: 22px; flex: none; }
 .btnGhost { background: var(--adm-surface); color: var(--adm-ink) !important; border: 1px solid #c9ced5; }
 .btnGhost:hover { background: #f0f2f5; }
 .btnDanger { background: var(--adm-surface); color: var(--adm-full) !important; border: 1px solid #e3b5b0; }
