@@ -48,7 +48,12 @@ export function MailboxCard({ scope, mailbox, providers, dev, timezone, showSmtp
         {(["google", "microsoft"] as const)
           .filter((prov) => providers[prov])
           .map((prov) => (
-            <a key={prov} className={mailbox ? styles.btnGhost : styles.btn} href={`/api/mail/oauth/${prov}/start?scope=${scope}`}>
+            <a
+              key={prov}
+              className={prov === "microsoft" ? `${styles.btn} ${styles.btnMicrosoft}` : mailbox ? styles.btnGhost : styles.btn}
+              href={`/api/mail/oauth/${prov}/start?scope=${scope}`}
+            >
+              {prov === "microsoft" && <img src="/brand/outlook.png" alt="" width={22} height={22} className={styles.btnIcon} />}
               {mailbox?.provider === prov ? at("mailbox.reconnect") : at(prov === "google" ? "mailbox.connectGoogle" : "mailbox.connectMicrosoft")}
             </a>
           ))}
